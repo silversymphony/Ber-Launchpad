@@ -354,6 +354,7 @@ struct LaunchpadLayoutMetrics: Equatable {
     let tileHeight: CGFloat
     let colSpacing: CGFloat
     let rowSpacing: CGFloat
+    let horizontalPadding: CGFloat
     let gridWidth: CGFloat
     let recentSectionHeight: CGFloat
     let availableGridHeight: CGFloat
@@ -379,7 +380,7 @@ struct LaunchpadLayoutMetrics: Equatable {
     }
 
     static func compute(screenSize: CGSize, settings: AppSettings, hasRecentApps: Bool) -> LaunchpadLayoutMetrics {
-        let topBarInset = max(18, screenSize.height * 0.018)
+        let topBarInset = max(24, screenSize.height * 0.025)
         let topBarHeight: CGFloat = 30
         let topBarBottomPadding: CGFloat = 6
         let topBarTotalHeight = topBarInset + topBarHeight + topBarBottomPadding
@@ -436,6 +437,7 @@ struct LaunchpadLayoutMetrics: Equatable {
             tileHeight: tileHeight,
             colSpacing: colSpacing,
             rowSpacing: rowSpacing,
+            horizontalPadding: horizontalPadding,
             gridWidth: gridWidth,
             recentSectionHeight: recentSectionHeight,
             availableGridHeight: availableGridHeight,

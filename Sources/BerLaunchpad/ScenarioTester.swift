@@ -384,6 +384,25 @@ enum ScenarioTester {
             try assertEqual(store.pages[0][1].asFolder?.apps.map(\.name), ["Alpha", "Zebra"], "Apps inside folder sorted A-Z")
         }
 
+        runTest("Test 15: Search bar left placement stays well clear of MacBook center camera notch") {
+            let notchedScreens = [
+                CGSize(width: 1470, height: 956),  // 14" MacBook Air
+                CGSize(width: 1512, height: 982),  // 14" MacBook Pro
+                CGSize(width: 1728, height: 1117), // 16" MacBook Pro
+                CGSize(width: 1280, height: 800)   // Compact scaled mode
+            ]
+            let searchBarWidth: CGFloat = 248
+            for screen in notchedScreens {
+                let m = LaunchpadLayoutMetrics.compute(screenSize: screen, settings: .default, hasRecentApps: true)
+                let searchRightEdge = m.horizontalPadding + searchBarWidth
+                let centerNotchLeftEdge = (screen.width / 2.0) - 110.0
+                try assertTrue(
+                    searchRightEdge <= centerNotchLeftEdge,
+                    "Search bar [\(m.horizontalPadding)...\(searchRightEdge)] overlaps center notch zone (>= \(centerNotchLeftEdge)) on \(screen)"
+                )
+            }
+        }
+
         print("=== Summary: \(passedCount) passed, \(failures.count) failed ===")
         if !failures.isEmpty {
             for msg in failures {

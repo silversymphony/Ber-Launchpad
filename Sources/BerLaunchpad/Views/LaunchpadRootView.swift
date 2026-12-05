@@ -36,8 +36,8 @@ struct LaunchpadRootView: View {
                     .onDrop(of: [.text], delegate: BackgroundFallbackDropDelegate(store: store))
 
                 VStack(spacing: 0) {
-                    // Top Bar: Centered Search + Right Controls
-                    topBar(screenWidth: screenSize.width)
+                    // Top Bar: Left Search (clear of center camera notch) + Right Controls
+                    topBar(layout: layout)
                         .frame(height: 30)
                         .padding(.top, layout.topBarInset)
                         .padding(.bottom, 6)
@@ -191,81 +191,79 @@ struct LaunchpadRootView: View {
     // MARK: - Top Bar
 
     @ViewBuilder
-    private func topBar(screenWidth: CGFloat) -> some View {
-        ZStack {
+    private func topBar(layout: LaunchpadLayoutMetrics) -> some View {
+        HStack(spacing: 12) {
             SearchBarView(text: $store.searchText, isFocused: $isSearchFocused)
 
-            HStack {
-                if store.isJiggleMode {
-                    Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                            store.isJiggleMode = false
-                        }
-                    } label: {
-                        Text("Done")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 5)
-                            .background(
-                                Capsule()
-                                    .fill(Color.white.opacity(0.20))
-                                    .overlay(Capsule().stroke(Color.white.opacity(0.32), lineWidth: 1))
-                            )
+            if store.isJiggleMode {
+                Button {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                        store.isJiggleMode = false
                     }
-                    .buttonStyle(.plain)
-                    .transition(.opacity)
-                }
-
-                Spacer()
-
-                HStack(spacing: 10) {
-                    Button {
-                        isSearchFocused = false
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            store.sortAlphabetically()
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.up.arrow.down")
-                                .font(.system(size: 11.5, weight: .semibold))
-                            Text("A–Z")
-                                .font(.system(size: 11.5, weight: .semibold))
-                        }
-                        .foregroundColor(.white.opacity(0.85))
-                        .padding(.horizontal, 10)
-                        .frame(height: 30)
+                } label: {
+                    Text("Done")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5)
                         .background(
                             Capsule()
-                                .fill(Color.white.opacity(0.12))
-                                .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+                                .fill(Color.white.opacity(0.20))
+                                .overlay(Capsule().stroke(Color.white.opacity(0.32), lineWidth: 1))
                         )
-                    }
-                    .buttonStyle(.plain)
-                    .help("Sort Apps A–Z")
-
-                    Button {
-                        isSearchFocused = false
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                            store.isSettingsPresented.toggle()
-                        }
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(.white.opacity(0.75))
-                            .frame(width: 30, height: 30)
-                            .background(
-                                Circle()
-                                    .fill(Color.white.opacity(0.12))
-                                    .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .help("Settings (⌘,)")
                 }
+                .buttonStyle(.plain)
+                .transition(.opacity)
             }
-            .padding(.horizontal, max(28, screenWidth * 0.04))
+
+            Spacer()
+
+            HStack(spacing: 10) {
+                Button {
+                    isSearchFocused = false
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        store.sortAlphabetically()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("A–Z")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundColor(.white.opacity(0.85))
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(
+                        Capsule()
+                            .fill(Color.white.opacity(0.12))
+                            .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+                    )
+                }
+                .buttonStyle(.plain)
+                .help("Sort Apps A–Z")
+
+                Button {
+                    isSearchFocused = false
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                        store.isSettingsPresented.toggle()
+                    }
+                } label: {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.white.opacity(0.75))
+                        .frame(width: 30, height: 30)
+                        .background(
+                            Circle()
+                                .fill(Color.white.opacity(0.12))
+                                .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Settings (⌘,)")
+            }
         }
+        .padding(.horizontal, layout.horizontalPadding)
     }
 
     // MARK: - Recent Apps Row
