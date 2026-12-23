@@ -23,6 +23,8 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
     private var previousApp: NSRunningApplication?
     private var lastShowTimestamp: Date = .distantPast
     private var optionHoldWorkItem: DispatchWorkItem?
+    private var isContextMenuOpen = false
+    private var isHiding = false
 
     private var accumulatedScrollX: CGFloat = 0
     private var isTrackingHorizontalSwipe = false
@@ -39,6 +41,31 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
         super.init()
         setupPanel()
         installEventMonitors()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleMenuDidBeginTracking(_:)),
+            name: NSMenu.didBeginTrackingNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleMenuDidEndTracking(_:)),
+            name: NSMenu.didEndTrackingNotification,
+            object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSMenu.didEndTrackingNotification, object: nil)
+    }
+
+    @objc private func handleMenuDidBeginTracking(_ notification: Notification) {
+        isContextMenuOpen = true
+    }
+
+    @objc private func handleMenuDidEndTracking(_ notification: Notification) {
+        isContextMenuOpen = false
     }
 
     private func setupPanel() {
@@ -115,6 +142,8 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
         store.dropTargetEntryID = nil
         accumulatedScrollX = 0
         isTrackingHorizontalSwipe = false
+        isContextMenuOpen = false
+        isHiding = false
         lastShowTimestamp = Date()
 
         store.syncInstalledApps(initialIfNeeded: false)
@@ -138,7 +167,8 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
     }
 
     func hide(restorePreviousApp: Bool) {
-        guard let panel, panel.isVisible else { return }
+        guard let panel, panel.isVisible, !isHiding else { return }
+        isHiding = true
         optionHoldWorkItem?.cancel()
         optionHoldWorkItem = nil
 
@@ -169,6 +199,8 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
                 self?.store.draggedEntry = nil
                 self?.store.draggedFromFolderID = nil
                 self?.store.dropTargetEntryID = nil
+                self?.isHiding = false
+                self?.isContextMenuOpen = false
                 if let appToRestore, !appToRestore.isTerminated {
                     appToRestore.activate()
                 }
@@ -193,8 +225,9 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         guard isVisible else { return }
-        // Don't hide mid-drag, while opening, or while delete/permission/settings overlays are active
+        // Don't hide mid-drag, while opening, while a context menu is open, or while delete/permission/settings overlays are active
         guard store.draggedEntry == nil,
+              !isContextMenuOpen,
               !store.isDeletingApp,
               store.appPendingDelete == nil,
               store.deleteErrorInfo == nil,
@@ -239,6 +272,7 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
     }
 
     private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard !isContextMenuOpen else { return event }
         let keyCode = Int(event.keyCode)
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
@@ -404,7 +438,8 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
     }
 
     private func handleScrollWheel(_ event: NSEvent) -> NSEvent? {
-        guard store.openedFolderID == nil,
+        guard !isContextMenuOpen,
+              store.openedFolderID == nil,
               !store.isSettingsPresented,
               store.appPendingDelete == nil,
               store.searchText.isEmpty,
@@ -490,8 +525,9 @@ final class LaunchpadWindowController: NSObject, NSWindowDelegate {
     }
 
     private func handleFlagsChanged(_ event: NSEvent) {
-        // Ignore option release immediately after Option+Space opened Launchpad
-        guard Date().timeIntervalSince(lastShowTimestamp) > 0.45,
+        // Ignore option release immediately after Option+Space opened Launchpad or while context menu is open
+        guard !isContextMenuOpen,
+              Date().timeIntervalSince(lastShowTimestamp) > 0.45,
               !store.isSettingsPresented,
               store.appPendingDelete == nil else {
             optionHoldWorkItem?.cancel()

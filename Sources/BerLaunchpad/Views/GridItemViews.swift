@@ -60,6 +60,8 @@ struct AppIconTileView: View {
     let onLongPress: () -> Void
     let onDeleteTap: () -> Void
     var onHideTap: () -> Void = {}
+    var onShowInFinder: () -> Void = {}
+    var onGetInfo: () -> Void = {}
 
     @ObservedObject private var iconCache = IconCache.shared
     @State private var isPressed = false
@@ -184,6 +186,19 @@ struct AppIconTileView: View {
             },
             perform: onLongPress
         )
+        .contextMenu {
+            Button {
+                onGetInfo()
+            } label: {
+                Label("Get Info", systemImage: "info.circle")
+            }
+
+            Button {
+                onShowInFinder()
+            } label: {
+                Label("Show in Finder", systemImage: "folder")
+            }
+        }
         .animation(.spring(response: 0.22, dampingFraction: 0.78), value: isDropTarget)
         .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isJiggleMode)
     }

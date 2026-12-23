@@ -160,6 +160,12 @@ struct ExpandedFolderOverlayView: View {
                                     withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
                                         store.hideApp(app)
                                     }
+                                },
+                                onShowInFinder: {
+                                    store.showInFinder(app)
+                                },
+                                onGetInfo: {
+                                    store.getInfo(app)
                                 }
                             )
                             .onDrag {

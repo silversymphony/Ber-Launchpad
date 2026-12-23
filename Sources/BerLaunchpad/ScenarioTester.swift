@@ -496,6 +496,64 @@ enum ScenarioTester {
             }
         }
 
+        runTest("Test 17: Right-click Show in Finder and Get Info resolve bundles/symlinks, hide Launchpad, and safely ignore missing paths") {
+            let fm = FileManager.default
+            let dir = tempRoot.appendingPathComponent("t17", isDirectory: true)
+            let store = makeStore(dir: dir)
+
+            let realBundleURL = dir.appendingPathComponent("RealApp.app", isDirectory: true)
+            try fm.createDirectory(at: realBundleURL.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+            let symlinkURL = dir.appendingPathComponent("LinkedApp", isDirectory: false)
+            try fm.createSymbolicLink(at: symlinkURL, withDestinationURL: realBundleURL)
+            let missingPath = dir.appendingPathComponent("DoesNotExist.app").path
+
+            let realApp = AppItem(name: "RealApp", bundleIdentifier: "com.ber.test.real", path: realBundleURL.path, category: .utilitiesAndSystem, isSystemApp: false)
+            let linkedApp = AppItem(name: "LinkedApp", bundleIdentifier: "com.ber.test.linked", path: symlinkURL.path, category: .utilitiesAndSystem, isSystemApp: false)
+            let missingApp = AppItem(name: "MissingApp", bundleIdentifier: "com.ber.test.missing", path: missingPath, category: .utilitiesAndSystem, isSystemApp: false)
+
+            var hideCalls: [Bool] = []
+            var revealedURLs: [URL] = []
+            var infoURLs: [URL] = []
+
+            store.onRequestHide = { restore in
+                hideCalls.append(restore)
+            }
+            store.revealInFinderHandler = { url in
+                revealedURLs.append(url)
+            }
+            store.openGetInfoHandler = { url in
+                infoURLs.append(url)
+            }
+
+            // Regular .app bundle
+            store.showInFinder(realApp)
+            try assertEqual(hideCalls, [false], "showInFinder should hide Launchpad without restoring previous app")
+            try assertEqual(revealedURLs, [realBundleURL], "showInFinder should pass the .app bundle URL")
+
+            store.getInfo(realApp)
+            try assertEqual(hideCalls, [false, false], "getInfo should hide Launchpad without restoring previous app")
+            try assertEqual(infoURLs, [realBundleURL], "getInfo should pass the .app bundle URL")
+
+            // Symlink app entry
+            store.showInFinder(linkedApp)
+            try assertEqual(revealedURLs.last, symlinkURL, "showInFinder should preserve symlink URL")
+
+            store.getInfo(linkedApp)
+            try assertEqual(infoURLs.last, symlinkURL, "getInfo should preserve symlink URL")
+
+            // Missing path safety
+            let hideCountBeforeMissing = hideCalls.count
+            let revealCountBeforeMissing = revealedURLs.count
+            let infoCountBeforeMissing = infoURLs.count
+
+            store.showInFinder(missingApp)
+            store.getInfo(missingApp)
+
+            try assertEqual(hideCalls.count, hideCountBeforeMissing, "Missing path should not hide Launchpad")
+            try assertEqual(revealedURLs.count, revealCountBeforeMissing, "Missing path should not call revealInFinderHandler")
+            try assertEqual(infoURLs.count, infoCountBeforeMissing, "Missing path should not call openGetInfoHandler")
+        }
+
         print("=== Summary: \(passedCount) passed, \(failures.count) failed ===")
         if !failures.isEmpty {
             for msg in failures {

@@ -294,7 +294,13 @@ struct LaunchpadRootView: View {
                             store.launchApp(app)
                         },
                         onLongPress: {},
-                        onDeleteTap: {}
+                        onDeleteTap: {},
+                        onShowInFinder: {
+                            store.showInFinder(app)
+                        },
+                        onGetInfo: {
+                            store.getInfo(app)
+                        }
                     )
                 }
             }
@@ -402,6 +408,12 @@ struct LaunchpadRootView: View {
                         withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) {
                             store.hideApp(app)
                         }
+                    },
+                    onShowInFinder: {
+                        store.showInFinder(app)
+                    },
+                    onGetInfo: {
+                        store.getInfo(app)
                     }
                 )
             case .folder(let folder):
@@ -480,7 +492,13 @@ struct LaunchpadRootView: View {
                                 store.launchApp(app)
                             },
                             onLongPress: {},
-                            onDeleteTap: {}
+                            onDeleteTap: {},
+                            onShowInFinder: {
+                                store.showInFinder(app)
+                            },
+                            onGetInfo: {
+                                store.getInfo(app)
+                            }
                         )
                     }
                 }

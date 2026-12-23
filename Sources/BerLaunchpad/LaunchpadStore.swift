@@ -39,6 +39,12 @@ final class LaunchpadStore: ObservableObject {
     var onDeleteFlowFinished: (() -> Void)?
     var onHotkeyChanged: ((UInt32, UInt32) -> Void)?
     var onHotKeySettingsChanged: (() -> Void)?
+    var revealInFinderHandler: (URL) -> Void = { url in
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+    var openGetInfoHandler: (URL) -> Void = { url in
+        LaunchpadStore.openFinderGetInfo(for: url)
+    }
 
     private var directorySources: [DispatchSourceFileSystemObject] = []
     private var directoryFileDescriptors: [Int32] = []
@@ -686,6 +692,94 @@ final class LaunchpadStore: ObservableObject {
             if let error {
                 NSLog("BerLaunchpad: Failed to launch %@: %@", app.path, error.localizedDescription)
             }
+        }
+    }
+
+    func targetFileURL(for app: AppItem) -> URL? {
+        let fm = FileManager.default
+        let rawURL = URL(fileURLWithPath: app.path)
+        if fm.fileExists(atPath: rawURL.path) {
+            return rawURL
+        }
+        let resolvedURL = rawURL.resolvingSymlinksInPath()
+        if fm.fileExists(atPath: resolvedURL.path) {
+            return resolvedURL
+        }
+        return nil
+    }
+
+    func showInFinder(_ app: AppItem) {
+        guard let url = targetFileURL(for: app) else { return }
+        onRequestHide?(false)
+        revealInFinderHandler(url)
+    }
+
+    func getInfo(_ app: AppItem) {
+        guard let url = targetFileURL(for: app) else { return }
+        onRequestHide?(false)
+        openGetInfoHandler(url)
+    }
+
+    static func openFinderGetInfo(for url: URL) {
+        if openFinderInfoViaService(url: url) {
+            NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+            return
+        }
+        let path = url.path
+        Task.detached(priority: .userInitiated) {
+            Self.openFinderInfoViaAppleScript(path: path)
+        }
+    }
+
+    private static func openFinderInfoViaService(url: URL) -> Bool {
+        let pasteboard = NSPasteboard.withUniqueName()
+        pasteboard.clearContents()
+        guard pasteboard.writeObjects([url as NSURL]) else {
+            pasteboard.releaseGlobally()
+            return false
+        }
+        let filenamesType = NSPasteboard.PasteboardType("NSFilenamesPboardType")
+        pasteboard.addTypes([filenamesType], owner: nil)
+        pasteboard.setPropertyList([url.path], forType: filenamesType)
+        let performed = NSPerformService("Finder/Show Info", pasteboard)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            pasteboard.releaseGlobally()
+        }
+        return performed
+    }
+
+    nonisolated private static func openFinderInfoViaAppleScript(path: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = [
+            "-e",
+            """
+            on run argv
+                set targetItem to POSIX file (item 1 of argv)
+                tell application "Finder"
+                    activate
+                    open information window of targetItem
+                end tell
+            end run
+            """,
+            path
+        ]
+        let errPipe = Pipe()
+        process.standardError = errPipe
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            NSLog("BerLaunchpad: Failed to launch osascript for Get Info on %@: %@", path, error.localizedDescription)
+            return
+        }
+
+        if process.terminationStatus != 0 {
+            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            let errText = String(data: errData, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            NSLog("BerLaunchpad: Finder Get Info failed for %@ (status %d): %@", path, process.terminationStatus, errText)
         }
     }
 

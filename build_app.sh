@@ -75,7 +75,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
     <key>LSUIElement</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Ber Launchpad uses Finder to move deleted applications to the Trash.</string>
+    <string>Ber Launchpad uses Finder to show application info and move deleted applications to the Trash.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
