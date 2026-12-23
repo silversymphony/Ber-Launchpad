@@ -90,6 +90,7 @@ struct AppIconTileView: View {
                         .antialiased(true)
                         .aspectRatio(contentMode: .fit)
                         .frame(width: iconSize, height: iconSize)
+                        .id("\(app.path)-\(iconCache.iconVersion(for: app.path))")
                         .shadow(color: .black.opacity(0.35), radius: 10, x: 0, y: 5)
                         .scaleEffect(isPressed ? 0.90 : (isDropTarget ? 0.84 : (isHovered ? 1.03 : 1.0)))
                 }
@@ -185,7 +186,6 @@ struct AppIconTileView: View {
         )
         .animation(.spring(response: 0.22, dampingFraction: 0.78), value: isDropTarget)
         .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isJiggleMode)
-        .id("\(app.path)-\(iconCache.loadedToken >= 0 ? 1 : 0)")
     }
 }
 
@@ -243,6 +243,7 @@ struct FolderIconTileView: View {
                             .aspectRatio(contentMode: .fit)
                             .frame(width: miniIconSize, height: miniIconSize)
                             .cornerRadius(miniIconSize * 0.18)
+                            .id("\(app.path)-\(iconCache.iconVersion(for: app.path))")
                     }
                 }
                 .padding(8)

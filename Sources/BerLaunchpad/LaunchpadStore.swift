@@ -44,6 +44,8 @@ final class LaunchpadStore: ObservableObject {
     private var directoryFileDescriptors: [Int32] = []
     private var workspaceObservers: [NSObjectProtocol] = []
     private var rescanWorkItem: DispatchWorkItem?
+    private var delayedIconRefreshWorkItems: [DispatchWorkItem] = []
+    private var pendingDelayedIconPaths = Set<String>()
     private var isInitialized = false
     private var lastScannedApps: [AppItem] = []
     private let customSupportDirectory: URL?
@@ -210,6 +212,7 @@ final class LaunchpadStore: ObservableObject {
 
         let scannedByPath = Dictionary(uniqueKeysWithValues: visibleApps.map { ($0.path, $0) })
         var existingPaths = Set<String>()
+        var pathsNeedingIconRefresh = Set<String>()
         var updatedPages: [[GridEntry]] = []
 
         for page in pages {
@@ -218,12 +221,18 @@ final class LaunchpadStore: ObservableObject {
                 switch entry {
                 case .app(let app):
                     if let fresh = scannedByPath[app.path] {
+                        if fresh.bundleIdentifier != app.bundleIdentifier || fresh.name != app.name {
+                            pathsNeedingIconRefresh.insert(fresh.path)
+                        }
                         newPage.append(.app(fresh))
                         existingPaths.insert(fresh.path)
                     }
                 case .folder(var folder):
                     let freshApps = folder.apps.compactMap { oldApp -> AppItem? in
                         guard let fresh = scannedByPath[oldApp.path] else { return nil }
+                        if fresh.bundleIdentifier != oldApp.bundleIdentifier || fresh.name != oldApp.name {
+                            pathsNeedingIconRefresh.insert(fresh.path)
+                        }
                         existingPaths.insert(fresh.path)
                         return fresh
                     }
@@ -244,6 +253,9 @@ final class LaunchpadStore: ObservableObject {
 
         // Append newly installed apps (into matching category folder when layout uses top-level folders, or onto the last page)
         let newApps = visibleApps.filter { !existingPaths.contains($0.path) }
+        for app in newApps {
+            pathsNeedingIconRefresh.insert(app.path)
+        }
         let limit = settings.itemsPerPage
         let isFolderOnlyLayout = !updatedPages[0].isEmpty && updatedPages[0].allSatisfy { $0.asFolder != nil }
         for app in newApps {
@@ -266,6 +278,38 @@ final class LaunchpadStore: ObservableObject {
         saveLayout()
         refreshRecentApps()
         refreshHiddenAppsList(from: scannedApps)
+
+        if !pathsNeedingIconRefresh.isEmpty {
+            for path in pathsNeedingIconRefresh {
+                IconCache.shared.invalidate(path: path)
+            }
+            scheduleDelayedIconRefresh(for: Array(pathsNeedingIconRefresh))
+        }
+    }
+
+    private func scheduleDelayedIconRefresh(for paths: [String]) {
+        pendingDelayedIconPaths.formUnion(paths)
+        for item in delayedIconRefreshWorkItems {
+            item.cancel()
+        }
+        delayedIconRefreshWorkItems.removeAll()
+
+        let batch = Array(pendingDelayedIconPaths)
+        let delays: [TimeInterval] = [3.0, 8.0]
+        for (index, delay) in delays.enumerated() {
+            let isFinal = (index == delays.count - 1)
+            let workItem = DispatchWorkItem { [weak self] in
+                Task { @MainActor in
+                    IconCache.shared.preload(paths: batch)
+                    if isFinal {
+                        self?.pendingDelayedIconPaths.removeAll()
+                        self?.delayedIconRefreshWorkItems.removeAll()
+                    }
+                }
+            }
+            delayedIconRefreshWorkItems.append(workItem)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+        }
     }
 
     private func findFolder(named name: String, in candidatePages: [[GridEntry]]) -> (page: Int, index: Int)? {

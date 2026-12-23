@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -403,6 +404,98 @@ enum ScenarioTester {
             }
         }
 
+        runTest("Test 16: IconCache detects bundle changes, falls back to bundle icon file, and renders Cyberduck Plus") {
+            let fm = FileManager.default
+            let bundleURL = tempRoot.appendingPathComponent("t16/SyntheticApp.app", isDirectory: true)
+            let contentsURL = bundleURL.appendingPathComponent("Contents", isDirectory: true)
+            let resourcesURL = contentsURL.appendingPathComponent("Resources", isDirectory: true)
+            try fm.createDirectory(at: resourcesURL, withIntermediateDirectories: true)
+
+            let sig1 = IconCache.bundleSignature(for: bundleURL.path)
+            let initialResult = IconCache.loadRenderedIcon(at: bundleURL.path)
+            try assertTrue(
+                initialResult.isFallbackOrPlaceholder,
+                "Synthetic bundle without Info.plist or icon should be flagged as fallback/placeholder"
+            )
+
+            // Wait briefly so filesystem mtime advances when adding Info.plist + icon file
+            Thread.sleep(forTimeInterval: 0.05)
+
+            let iconFileName: String
+            let realAppIconPath = "/Applications/Ber Launchpad.app/Contents/Resources/AppIcon.icns"
+            if fm.fileExists(atPath: realAppIconPath) {
+                iconFileName = "AppIcon.icns"
+                try fm.copyItem(
+                    at: URL(fileURLWithPath: realAppIconPath),
+                    to: resourcesURL.appendingPathComponent(iconFileName)
+                )
+            } else {
+                iconFileName = "AppIcon.png"
+                guard let rep = NSBitmapImageRep(
+                    bitmapDataPlanes: nil,
+                    pixelsWide: 64,
+                    pixelsHigh: 64,
+                    bitsPerSample: 8,
+                    samplesPerPixel: 4,
+                    hasAlpha: true,
+                    isPlanar: false,
+                    colorSpaceName: .deviceRGB,
+                    bytesPerRow: 0,
+                    bitsPerPixel: 0
+                ), let ctx = NSGraphicsContext(bitmapImageRep: rep) else {
+                    throw failureError("Failed to create synthetic icon bitmap")
+                }
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = ctx
+                NSColor.systemBlue.setFill()
+                NSRect(x: 0, y: 0, width: 64, height: 64).fill()
+                ctx.flushGraphics()
+                NSGraphicsContext.restoreGraphicsState()
+                guard let png = rep.representation(using: .png, properties: [:]) else {
+                    throw failureError("Failed to encode synthetic icon PNG")
+                }
+                try png.write(to: resourcesURL.appendingPathComponent(iconFileName))
+            }
+
+            let plist: [String: Any] = [
+                "CFBundleIdentifier": "com.ber.test.syntheticicon",
+                "CFBundleName": "SyntheticApp",
+                "CFBundleIconFile": iconFileName
+            ]
+            let plistData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            try plistData.write(to: contentsURL.appendingPathComponent("Info.plist"))
+
+            let resolvedPath = IconCache.resolveBundleIconFilePath(for: bundleURL.path)
+            try assertEqual(
+                resolvedPath,
+                resourcesURL.appendingPathComponent(iconFileName).path,
+                "Should resolve bundle icon file path from Info.plist"
+            )
+
+            let sig2 = IconCache.bundleSignature(for: bundleURL.path, iconFilePath: resolvedPath)
+            try assertTrue(sig2 != sig1, "Bundle signature must change after Info.plist and icon file are added")
+
+            let updatedResult = IconCache.loadRenderedIcon(at: bundleURL.path)
+            try assertTrue(updatedResult.image.representations.count > 0, "Updated synthetic icon should have bitmap representation")
+            try assertTrue(hasVisiblePixels(updatedResult.image), "Updated synthetic icon should contain non-transparent pixels")
+
+            let cyberduckPlusPath = "/Applications/Cyberduck Plus.app"
+            if fm.fileExists(atPath: cyberduckPlusPath) {
+                let cyberIconPath = IconCache.resolveBundleIconFilePath(for: cyberduckPlusPath)
+                try assertEqual(
+                    cyberIconPath,
+                    "\(cyberduckPlusPath)/Contents/Resources/cyberduck-application-rect.icns",
+                    "Should resolve Cyberduck Plus icon file path"
+                )
+                let cyberResult = IconCache.loadRenderedIcon(at: cyberduckPlusPath)
+                try assertFalse(
+                    cyberResult.isFallbackOrPlaceholder,
+                    "Cyberduck Plus should load as a real non-fallback NSWorkspace icon"
+                )
+                try assertTrue(hasVisiblePixels(cyberResult.image), "Cyberduck Plus rendered icon should contain non-transparent pixels")
+            }
+        }
+
         print("=== Summary: \(passedCount) passed, \(failures.count) failed ===")
         if !failures.isEmpty {
             for msg in failures {
@@ -492,5 +585,41 @@ enum ScenarioTester {
         if actual != expected {
             throw failureError("\(message) (expected: \(expected), actual: \(actual))")
         }
+    }
+
+    private static func hasVisiblePixels(_ image: NSImage) -> Bool {
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 32,
+            pixelsHigh: 32,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ), let ctx = NSGraphicsContext(bitmapImageRep: rep) else {
+            return false
+        }
+        rep.size = NSSize(width: 32, height: 32)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        NSColor.clear.setFill()
+        let rect = NSRect(x: 0, y: 0, width: 32, height: 32)
+        rect.fill()
+        image.draw(in: rect)
+        ctx.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+        guard let data = rep.bitmapData else { return false }
+        let totalBytes = rep.bytesPerRow * 32
+        var i = 3
+        while i < totalBytes {
+            if data[i] != 0 {
+                return true
+            }
+            i += 4
+        }
+        return false
     }
 }

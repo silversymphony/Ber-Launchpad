@@ -8,6 +8,17 @@ BUNDLE_ID="com.ber.launchpad"
 APP_BUNDLE="$PROJECT_DIR/${APP_NAME}.app"
 BUILD_TMP="$PROJECT_DIR/.build_icon_tmp"
 
+# CommandLineTools with macOS 27 SDK lacks the SwiftUIMacros plugin required by @State;
+# fall back to MacOSX26.5.sdk automatically when available.
+if [[ -z "${SDKROOT:-}" && "$(xcode-select -p 2>/dev/null || true)" == "/Library/Developer/CommandLineTools" ]]; then
+    CLT_DEFAULT_SDK="$(readlink -f /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk 2>/dev/null || true)"
+    CLT_MACOS26_SDK="/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
+    if [[ "$CLT_DEFAULT_SDK" == *MacOSX27* && -d "$CLT_MACOS26_SDK" && ! -f "/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib" ]]; then
+        export SDKROOT="$CLT_MACOS26_SDK"
+        echo "Using SDKROOT=$SDKROOT (CommandLineTools workaround for missing SwiftUIMacros)"
+    fi
+fi
+
 echo "1. Compiling Swift release binary..."
 cd "$PROJECT_DIR"
 swift build -c release
